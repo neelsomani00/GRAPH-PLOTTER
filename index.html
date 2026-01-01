@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Math Grapher</title>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --panel-bg: #161b22;
+            --text-color: #c9d1d9;
+            --accent-color: #58a6ff;
+            --neon-blue: #2f81f7;
+            --neon-glow: #2f81f7;
+            --keyboard-bg: #21262d;
+            --btn-bg: #30363d;
+            --btn-hover: #484f58;
+            --border-color: #30363d;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* Layout */
+        .container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Left Panel - Controls */
+        .controls {
+            width: 350px;
+            background-color: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            z-index: 10;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.3);
+            flex-shrink: 0;
+        }
+
+        .header {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 1.2rem;
+            color: var(--accent-color);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        /* Input Area */
+        .input-group {
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        #equation-input {
+            width: 100%;
+            padding: 15px;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: #fff;
+            font-size: 1.1rem;
+            font-family: 'Courier New', monospace;
+            outline: none;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+            transition: border-color 0.2s;
+        }
+
+        #equation-input:focus {
+            border-color: var(--accent-color);
+            box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2);
+        }
+
+        .status-msg {
+            font-size: 0.8rem;
+            margin-top: 5px;
+            min-height: 1.2em;
+            color: #ff7b72; /* Red for errors */
+            text-align: right;
+        }
+
+        /* Keyboard Grid */
+        .keyboard {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            flex-grow: 1;
+            overflow-y: auto;
+            padding-bottom: 10px;
+        }
+
+        .key {
+            background-color: var(--btn-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: var(--text-color);
+            padding: 12px 5px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.1s;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .key:hover {
+            background-color: var(--btn-hover);
+            transform: translateY(-1px);
+        }
+
+        .key:active {
+            transform: translateY(1px);
+            background-color: var(--accent-color);
+            color: white;
+        }
+
+        .key.primary {
+            background-color: #238636;
+            color: white;
+            font-weight: bold;
+        }
+        
+        .key.clear {
+            background-color: #da3633;
+            color: white;
+        }
+        
+        .key.operator {
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        .key sup {
+            font-size: 0.6em;
+            vertical-align: super;
+        }
+
+        .key-span-2 {
+            grid-column: span 2;
+        }
+
+        /* Right Panel - Graph */
+        .graph-area {
+            flex-grow: 1;
+            position: relative;
+            background-color: #000;
+            overflow: hidden;
+            cursor: crosshair;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .graph-overlay {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(22, 27, 34, 0.8);
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+        }
+
+        /* Scrollbar styles */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-color);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--btn-bg);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--btn-hover);
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column-reverse;
+            }
+            .controls {
+                width: 100%;
+                height: 50%;
+            }
+            .graph-area {
+                height: 50%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Left Side: Controls -->
+    <div class="controls">
+        <div class="header">
+            <h1>Neon Plotter</h1>
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="equation-input" placeholder="e.g. y = sin(x) or x^2 + y^2 = 25" value="y = sin(x)">
+            <div id="status-msg" class="status-msg"></div>
+        </div>
+
+        <div class="keyboard">
+            <!-- Row 1: Basic Ops -->
+            <button class="key clear" onclick="clearInput()">AC</button>
+            <button class="key" onclick="backspace()">⌫</button>
+            <button class="key operator" onclick="insertToken('(')">(</button>
+            <button class="key operator" onclick="insertToken(')')">)</button>
+
+            <!-- Row 2: Trig -->
+            <button class="key" onclick="insertToken('sin(')">sin</button>
+            <button class="key" onclick="insertToken('cos(')">cos</button>
+            <button class="key" onclick="insertToken('tan(')">tan</button>
+            <button class="key operator" onclick="insertToken('^')">^</button>
+
+            <!-- Row 3: Inverse Trig -->
+            <button class="key" onclick="insertToken('sin⁻¹(')">sin<sup>-1</sup></button>
+            <button class="key" onclick="insertToken('cos⁻¹(')">cos<sup>-1</sup></button>
+            <button class="key" onclick="insertToken('tan⁻¹(')">tan<sup>-1</sup></button>
+            <button class="key operator" onclick="insertToken('√(')">√</button>
+
+            <!-- Row 4: Advanced Trig -->
+            <button class="key" onclick="insertToken('cosec(')">cosec</button>
+            <button class="key" onclick="insertToken('sec(')">sec</button>
+            <button class="key" onclick="insertToken('cot(')">cot</button>
+            <button class="key operator" onclick="insertToken('/')">÷</button>
+
+            <!-- Row 5: Logs & Constants -->
+            <button class="key" onclick="insertToken('log(')">log</button>
+            <button class="key" onclick="insertToken('ln(')">ln</button>
+            <button class="key" onclick="insertToken('e')">e</button>
+            <button class="key operator" onclick="insertToken('*')">×</button>
+
+            <!-- Row 6: Variables & Numbers -->
+            <button class="key operator" onclick="insertToken('x')">x</button>
+            <button class="key operator" onclick="insertToken('y')">y</button>
+            <button class="key" onclick="insertToken('π')">π</button>
+            <button class="key operator" onclick="insertToken('-')">-</button>
+
+            <!-- Row 7: Numpad -->
+            <button class="key" onclick="insertToken('7')">7</button>
+            <button class="key" onclick="insertToken('8')">8</button>
+            <button class="key" onclick="insertToken('9')">9</button>
+            <button class="key operator" onclick="insertToken('+')">+</button>
+
+            <!-- Row 8: Numpad -->
+            <button class="key" onclick="insertToken('4')">4</button>
+            <button class="key" onclick="insertToken('5')">5</button>
+            <button class="key" onclick="insertToken('6')">6</button>
+            <button class="key operator" onclick="insertToken('=')">=</button>
+
+            <!-- Row 9: Numpad & Plot -->
+            <button class="key" onclick="insertToken('1')">1</button>
+            <button class="key" onclick="insertToken('2')">2</button>
+            <button class="key" onclick="insertToken('3')">3</button>
+            <button class="key primary key-span-2" style="grid-row: span 2;" onclick="plotGraph()">PLOT</button>
+
+            <!-- Row 10: Zero & Dot -->
+            <button class="key" onclick="insertToken('0')">0</button>
+            <button class="key" onclick="insertToken('.')">.</button>
+        </div>
+    </div>
+
+    <!-- Right Side: Graph -->
+    <div class="graph-area" id="graph-container">
+        <canvas id="graphCanvas"></canvas>
+        <div class="graph-overlay">
+            Scroll to Zoom • Drag to Pan
+        </div>
+    </div>
+</div>
+
+<script>
+    /**
+     * NEON GRAPHING ENGINE
+     * Self-contained implementation of a math parser and canvas renderer.
+     * Supports Explicit (y=f(x)), Parametric-like, and Implicit (f(x,y)=c) inputs.
+     */
+
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+    const inputEl = document.getElementById('equation-input');
+    const statusMsg = document.getElementById('status-msg');
+
+    // Viewport State
+    let state = {
+        scale: 40, // pixels per unit
+        offsetX: 0,
+        offsetY: 0,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0
+    };
+
+    // Resize Handling
+    function resize() {
+        canvas.width = document.getElementById('graph-container').clientWidth;
+        canvas.height = document.getElementById('graph-container').clientHeight;
+        state.offsetX = canvas.width / 2;
+        state.offsetY = canvas.height / 2;
+        requestAnimationFrame(draw);
+    }
+    window.addEventListener('resize', resize);
+
+    // Initial Setup
+    setTimeout(resize, 0); // Trigger once on load
+
+    // ---------------------------------------------------------
+    // MATH PARSER & SANITIZER
+    // ---------------------------------------------------------
+
+    function sanitizeInput(raw) {
+        // Remove spaces
+        let s = raw.replace(/\s+/g, '');
+
+        // 1. Handle common notation replacements to Valid JS Math
+        // Note: Order matters to avoid replacing substrings incorrectly
+        s = s.replace(/cosec/g, '1/Math.sin'); // cosec(x) -> 1/sin(x)
+        s = s.replace(/sec/g, '1/Math.cos');
+        s = s.replace(/cot/g, '1/Math.tan');
+        
+        // Inverse Trig
+        s = s.replace(/sin⁻¹/g, 'Math.asin');
+        s = s.replace(/cos⁻¹/g, 'Math.acos');
+        s = s.replace(/tan⁻¹/g, 'Math.atan');
+
+        // Standard Trig
+        s = s.replace(/sin/g, 'Math.sin');
+        s = s.replace(/cos/g, 'Math.cos');
+        s = s.replace(/tan/g, 'Math.tan');
+
+        // Logs and Constants
+        s = s.replace(/log/g, 'Math.log10');
+        s = s.replace(/ln/g, 'Math.log');
+        s = s.replace(/π/g, 'Math.PI');
+        s = s.replace(/e/g, 'Math.E'); // careful not to replace 'e' in 'sec' (handled earlier)
+
+        // Operators
+        s = s.replace(/\^/g, '**'); // Power
+        s = s.replace(/√/g, 'Math.sqrt');
+        
+        // Implicit Multiplication (e.g., 2x -> 2*x) - Basic heuristics
+        // Number followed by x,y, or Math function
+        s = s.replace(/(\d)([xyM])/g, '$1*$2');
+        // ) followed by ( or variable
+        s = s.replace(/\)([xyM\(])/g, ')*$1');
+
+        return s;
+    }
+
+    // ---------------------------------------------------------
+    // GRAPHING LOGIC
+    // ---------------------------------------------------------
+
+    function draw() {
+        // Clear Background
+        ctx.fillStyle = '#0d1117'; // Dark BG
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        drawGrid();
+        
+        // Parse and Plot
+        const rawInput = inputEl.value.trim();
+        if(!rawInput) return;
+
+        try {
+            statusMsg.textContent = "";
+            plotEquation(rawInput);
+        } catch (e) {
+            statusMsg.textContent = "Syntax Error: " + e.message;
+        }
+    }
+
+    function drawGrid() {
+        const { scale, offsetX, offsetY } = state;
+        const width = canvas.width;
+        const height = canvas.height;
+
+        ctx.lineWidth = 1;
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+
+        // Calculate visible range
+        const xMin = -offsetX / scale;
+        const xMax = (width - offsetX) / scale;
+        const yMin = -(height - offsetY) / scale; // Screen Y is inverted
+        const yMax = offsetY / scale;
+
+        // Draw Sub-grid (faint)
+        ctx.strokeStyle = '#21262d';
+        ctx.beginPath();
+        for (let x = Math.floor(xMin); x <= Math.ceil(xMax); x++) {
+            const px = x * scale + offsetX;
+            ctx.moveTo(px, 0); ctx.lineTo(px, height);
+        }
+        for (let y = Math.floor(yMin); y <= Math.ceil(yMax); y++) { // Math loops logic
+            const py = -y * scale + offsetY; // Invert Y for screen
+            ctx.moveTo(0, py); ctx.lineTo(width, py);
+        }
+        ctx.stroke();
+
+        // Draw Axes (Bright White)
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        
+        // X-Axis
+        if (offsetY >= 0 && offsetY <= height) {
+            ctx.moveTo(0, offsetY); ctx.lineTo(width, offsetY);
+        }
+        // Y-Axis
+        if (offsetX >= 0 && offsetX <= width) {
+            ctx.moveTo(offsetX, 0); ctx.lineTo(offsetX, height);
+        }
+        ctx.stroke();
+
+        // Numbers
+        ctx.fillStyle = '#8b949e';
+        // X Numbers
+        for (let x = Math.ceil(xMin); x <= Math.floor(xMax); x++) {
+            if(x === 0) continue;
+            const px = x * scale + offsetX;
+            ctx.fillText(x, px, offsetY + 5);
+        }
+        // Y Numbers
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'right';
+        for (let y = Math.ceil(yMin); y <= Math.floor(yMax); y++) {
+            if(y === 0) continue;
+            const py = -y * scale + offsetY;
+            ctx.fillText(y, offsetX - 5, py);
+        }
+    }
+
+    function plotEquation(rawInput) {
+        // Setup visual style for the plot
+        ctx.strokeStyle = '#2f81f7'; // Neon Blue
+        ctx.lineWidth = 2;
+        ctx.shadowColor = '#2f81f7';
+        ctx.shadowBlur = 10;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        let sanitized = sanitizeInput(rawInput);
+        let sides = sanitized.split('=');
+
+        // CASE 1: Implicit / General Equation (Contains '=' and variables on both sides or complex structure)
+        // OR user specifically wrote x = ..., y = ... 
+        
+        let type = 'implicit';
+        let func = null;
+
+        // Detection Logic
+        if (sides.length === 2) {
+            const lhs = sides[0].trim();
+            const rhs = sides[1].trim();
+            
+            // Simple y = f(x)
+            if (lhs === 'y' && !rhs.includes('y')) {
+                type = 'explicit_y';
+                func = new Function('x', `return ${rhs}`);
+            } 
+            // Simple x = f(y)
+            else if (lhs === 'x' && !rhs.includes('x')) {
+                type = 'explicit_x';
+                func = new Function('y', `return ${rhs}`);
+            }
+            // General implicit f(x,y) = g(x,y) -> f - g = 0
+            else {
+                type = 'implicit';
+                func = new Function('x', 'y', `return (${lhs}) - (${rhs})`);
+            }
+        } else {
+            // Expression only provided, assume y = expression
+            type = 'explicit_y';
+            func = new Function('x', `return ${sanitized}`);
+        }
+
+        // EXECUTION
+        ctx.beginPath();
+
+        if (type === 'explicit_y') {
+            plotExplicitY(func);
+        } else if (type === 'explicit_x') {
+            plotExplicitX(func);
+        } else {
+            plotImplicit(func);
+        }
+
+        ctx.stroke();
+        
+        // Reset shadow for next frame
+        ctx.shadowBlur = 0;
+    }
+
+    function plotExplicitY(func) {
+        const width = canvas.width;
+        let started = false;
+
+        // Iterate pixel columns (Step size 1 for precision, or higher for speed)
+        for (let px = 0; px < width; px++) {
+            // Convert Screen X to Math X
+            const x = (px - state.offsetX) / state.scale;
+            
+            try {
+                const y = func(x);
+                
+                if (isFinite(y)) {
+                    // Convert Math Y to Screen Y
+                    const py = -y * state.scale + state.offsetY;
+                    
+                    // Simple clipping optimization
+                    if (py < -1000 || py > canvas.height + 1000) {
+                        started = false;
+                        continue;
+                    }
+
+                    if (!started) {
+                        ctx.moveTo(px, py);
+                        started = true;
+                    } else {
+                        ctx.lineTo(px, py);
+                    }
+                } else {
+                    started = false;
+                }
+            } catch (e) {
+                started = false;
+            }
+        }
+    }
+
+    function plotExplicitX(func) {
+        const height = canvas.height;
+        let started = false;
+
+        for (let py = 0; py < height; py++) {
+            // Convert Screen Y to Math Y
+            const y = -(py - state.offsetY) / state.scale;
+
+            try {
+                const x = func(y);
+                if (isFinite(x)) {
+                    const px = x * state.scale + state.offsetX;
+                    
+                    if (!started) {
+                        ctx.moveTo(px, py);
+                        started = true;
+                    } else {
+                        ctx.lineTo(px, py);
+                    }
+                } else {
+                    started = false;
+                }
+            } catch (e) {
+                started = false;
+            }
+        }
+    }
+
+    // Marching Squares Algorithm (Simplified) for Implicit Equations (Conics, etc)
+    function plotImplicit(func) {
+        // We scan the grid at lower resolution for performance
+        const resolution = 4; // Check every 4th pixel
+        const rows = Math.ceil(canvas.height / resolution);
+        const cols = Math.ceil(canvas.width / resolution);
+
+        // Helper to get Value at grid point
+        const getVal = (c, r) => {
+            const px = c * resolution;
+            const py = r * resolution;
+            const x = (px - state.offsetX) / state.scale;
+            const y = -(py - state.offsetY) / state.scale; // Inverted Y
+            try {
+                return func(x, y);
+            } catch (e) {
+                return NaN;
+            }
+        };
+
+        // Cache previous row values to reduce calc
+        let rowValues = new Float32Array(cols + 1);
+        for(let c=0; c<=cols; c++) rowValues[c] = getVal(c, 0);
+
+        for (let r = 0; r < rows; r++) {
+            let nextRowValues = new Float32Array(cols + 1);
+            
+            for (let c = 0; c < cols; c++) {
+                // Corners of the square
+                // v0 v1
+                // v3 v2
+                const v0 = rowValues[c];
+                const v1 = rowValues[c+1];
+                
+                // Calculate bottom corners
+                let v3 = nextRowValues[c];
+                if (c === 0) v3 = getVal(c, r+1); // First col needs calc
+                
+                const v2 = getVal(c+1, r+1);
+                nextRowValues[c+1] = v2;
+                // Store v3 for next iteration as its own neighbor
+                nextRowValues[c] = v3; 
+
+                // Marching Squares Bitmask: 1 if positive, 0 if negative
+                // Using a small threshold for "near zero" is tricky, strict sign change is better
+                const b0 = v0 > 0 ? 1 : 0;
+                const b1 = v1 > 0 ? 2 : 0;
+                const b2 = v2 > 0 ? 4 : 0;
+                const b3 = v3 > 0 ? 8 : 0;
+                const caseId = b0 | b1 | b2 | b3;
+
+                if (caseId === 0 || caseId === 15) continue; // All positive or all negative -> no line
+
+                // Interpolation logic for smoother lines
+                // Finding exact points on the edges where value is roughly 0
+                // Linearly interpolate between corners
+                
+                const lerp = (val1, val2, p1, p2) => {
+                    if (Math.abs(val1 - val2) < 1e-9) return p1;
+                    const t = Math.abs(val1) / Math.abs(val1 - val2);
+                    return p1 + (p2 - p1) * t;
+                };
+
+                const px = c * resolution;
+                const py = r * resolution;
+                const res = resolution;
+
+                // Edge coordinates relative to square top-left
+                // Top Edge: (lerp(v0,v1), 0)
+                // Right Edge: (res, lerp(v1,v2))
+                // Bottom Edge: (lerp(v3,v2), res)
+                // Left Edge: (0, lerp(v0,v3))
+                
+                let x1, y1, x2, y2;
+
+                // Simple lookup for line segments based on caseId
+                // (Detailed Marching Squares Lookup Table)
+                
+                // Helper to draw
+                const line = (ax, ay, bx, by) => {
+                    ctx.moveTo(px + ax, py + ay);
+                    ctx.lineTo(px + bx, py + by);
+                }
+
+                // Top: 0, Right: 1, Bottom: 2, Left: 3
+                const topX = lerp(v0, v1, 0, res);
+                const rightY = lerp(v1, v2, 0, res);
+                const botX = lerp(v3, v2, 0, res);
+                const leftY = lerp(v0, v3, 0, res);
+
+                switch(caseId) {
+                    case 1:  line(0, leftY, topX, 0); break; // Left-Top
+                    case 2:  line(topX, 0, res, rightY); break; // Top-Right
+                    case 3:  line(0, leftY, res, rightY); break; // Left-Right
+                    case 4:  line(res, rightY, botX, res); break; // Right-Bottom
+                    case 5:  line(0, leftY, botX, res); line(topX, 0, res, rightY); break; // Saddle 1
+                    case 6:  line(topX, 0, botX, res); break; // Top-Bottom
+                    case 7:  line(0, leftY, botX, res); break; 
+                    case 8:  line(0, leftY, botX, res); break; // Left-Bottom
+                    case 9:  line(topX, 0, botX, res); break;
+                    case 10: line(0, leftY, topX, 0); line(botX, res, res, rightY); break; // Saddle 2
+                    case 11: line(res, rightY, botX, res); break;
+                    case 12: line(0, leftY, res, rightY); break;
+                    case 13: line(topX, 0, res, rightY); break;
+                    case 14: line(0, leftY, topX, 0); break;
+                }
+            }
+            rowValues = nextRowValues;
+        }
+    }
+
+
+    // ---------------------------------------------------------
+    // KEYBOARD INTERACTION
+    // ---------------------------------------------------------
+
+    function insertToken(token) {
+        const start = inputEl.selectionStart;
+        const end = inputEl.selectionEnd;
+        const val = inputEl.value;
+        
+        const before = val.substring(0, start);
+        const after = val.substring(end);
+        
+        inputEl.value = before + token + after;
+        
+        // Move cursor to end of inserted token
+        const newPos = start + token.length;
+        inputEl.selectionStart = newPos;
+        inputEl.selectionEnd = newPos;
+        
+        inputEl.focus();
+        // Auto-plot if simple update
+        // draw(); 
+    }
+
+    function clearInput() {
+        inputEl.value = '';
+        inputEl.focus();
+        draw();
+    }
+
+    function backspace() {
+        const start = inputEl.selectionStart;
+        const end = inputEl.selectionEnd;
+        const val = inputEl.value;
+
+        if (start === end) {
+            // No selection, delete character before cursor
+            if (start > 0) {
+                inputEl.value = val.substring(0, start - 1) + val.substring(end);
+                inputEl.selectionStart = start - 1;
+                inputEl.selectionEnd = start - 1;
+            }
+        } else {
+            // Delete selection
+            inputEl.value = val.substring(0, start) + val.substring(end);
+            inputEl.selectionStart = start;
+            inputEl.selectionEnd = start;
+        }
+        inputEl.focus();
+        draw();
+    }
+
+    function plotGraph() {
+        draw();
+    }
+
+    // Input Enter Key
+    inputEl.addEventListener('keydown', (e) => {
+        if(e.key === 'Enter') {
+            draw();
+        }
+    });
+
+    // ---------------------------------------------------------
+    // PAN AND ZOOM
+    // ---------------------------------------------------------
+
+    canvas.addEventListener('mousedown', e => {
+        state.isDragging = true;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+    });
+
+    window.addEventListener('mouseup', () => state.isDragging = false);
+    
+    window.addEventListener('mousemove', e => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastX;
+        const dy = e.clientY - state.lastY;
+        state.offsetX += dx;
+        state.offsetY += dy;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        requestAnimationFrame(draw);
+    });
+
+    // Touch Support
+    canvas.addEventListener('touchstart', e => {
+        if(e.touches.length === 1) {
+            state.isDragging = true;
+            state.lastX = e.touches[0].clientX;
+            state.lastY = e.touches[0].clientY;
+        }
+    });
+    
+    canvas.addEventListener('touchmove', e => {
+        if(state.isDragging && e.touches.length === 1) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - state.lastX;
+            const dy = e.touches[0].clientY - state.lastY;
+            state.offsetX += dx;
+            state.offsetY += dy;
+            state.lastX = e.touches[0].clientX;
+            state.lastY = e.touches[0].clientY;
+            requestAnimationFrame(draw);
+        }
+    });
+
+    // Zoom on Scroll
+    canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        const zoomIntensity = 0.1;
+        const direction = e.deltaY < 0 ? 1 : -1;
+        const factor = 1 + (zoomIntensity * direction);
+
+        // Zoom towards mouse pointer
+        // 1. Get mouse pos relative to canvas
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        // 2. Calculate world point before zoom
+        const wx = (mx - state.offsetX) / state.scale;
+        const wy = (my - state.offsetY) / state.scale;
+
+        // 3. Update scale
+        state.scale *= factor;
+        state.scale = Math.max(5, Math.min(state.scale, 500)); // Limits
+
+        // 4. Adjust offset so world point remains under mouse
+        state.offsetX = mx - wx * state.scale;
+        state.offsetY = my - wy * state.scale;
+
+        requestAnimationFrame(draw);
+    }, { passive: false });
+
+</script>
+
+</body>
+</html>
